@@ -8,7 +8,7 @@ This repo is opinionated in one way: **policy should be reviewable in Git**, not
 
 ## Problem
 
-Agents gain power through tools (APIs, databases, internal consoles). Without explicit governance, you get:
+Agents gain power through tools (APIs, databases, internal consoles). Without explicit governance, the failure modes include:
 
 - surprise destructive actions,
 - inconsistent approvals,
@@ -17,7 +17,7 @@ Agents gain power through tools (APIs, databases, internal consoles). Without ex
 
 ---
 
-## What you get
+## Contents
 
 - `policies/default.example.yaml` — example policy with rate limits, approvals, and deny regexes.
 - `src/validate.ts` — validates policy shape with Zod (fail fast in CI).
