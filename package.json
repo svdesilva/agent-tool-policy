@@ -1,13 +1,43 @@
 {
-  "name": "agent-tool-policy",
-  "version": "0.1.0",
-  "private": false,
-  "description": "Declarative tool governance for agentic workflows (YAML + validation).",
+  "name": "@svdesilva/agent-tool-policy",
+  "version": "0.2.0",
+  "description": "Decide which tools an AI agent may call: ordered allow/deny/approve rules, argument conditions, rate limits and budgets, with tests and diffs for policy review.",
+  "license": "MIT",
+  "author": "Sandesh de Silva",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/svdesilva/agent-tool-policy.git"
+  },
+  "keywords": [
+    "ai-agents",
+    "tool-use",
+    "mcp",
+    "guardrails",
+    "policy",
+    "governance",
+    "human-in-the-loop"
+  ],
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "bin": {
+    "tool-policy": "dist/bin.js"
+  },
+  "files": [
+    "dist",
+    "policies"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "lint": "tsc -p tsconfig.json --noEmit",
-    "check": "tsx src/validate.ts"
+    "typecheck": "tsc -p tsconfig.check.json",
+    "test": "vitest run",
+    "policy:test": "tsx src/bin.ts test policies/support-agent.yaml policies/support-agent.test.yaml && tsx src/bin.ts test policies/coding-agent.yaml policies/coding-agent.test.yaml"
   },
   "dependencies": {
     "yaml": "^2.6.1",
@@ -16,10 +46,7 @@
   "devDependencies": {
     "@types/node": "^22.10.2",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.2"
-  },
-  "engines": {
-    "node": ">=20"
-  },
-  "license": "MIT"
+    "typescript": "^5.7.2",
+    "vitest": "^5.1.2"
+  }
 }
