@@ -9,20 +9,56 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  build:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ["22", "24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Validate and test the example policies
+        run: |
+          node dist/bin.js validate policies/support-agent.yaml policies/coding-agent.yaml
+          node dist/bin.js test policies/support-agent.yaml policies/support-agent.test.yaml
+          node dist/bin.js test policies/coding-agent.yaml policies/coding-agent.test.yaml
+
+  policy-diff:
+    # Shows reviewers which decisions a policy change flips, not just which lines changed.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build
-        run: npm run build
-
+      - run: npm ci && npm run build
+      - name: Diff changed policies against the base branch
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          echo "## Policy decision changes" >> "$GITHUB_STEP_SUMMARY"
+          changed=$(git diff --name-only "$BASE" -- 'policies/*.yaml' | grep -v '\.test\.yaml$' || true)
+          if [ -z "$changed" ]; then echo "No policy files changed." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          for f in $changed; do
+            cases="${f%.yaml}.test.yaml"
+            [ -f "$cases" ] || continue
+            if git show "$BASE:$f" > /tmp/before.yaml 2>/dev/null; then
+              echo "### $f" >> "$GITHUB_STEP_SUMMARY"
+              node dist/bin.js diff /tmp/before.yaml "$f" "$cases" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done

@@ -1,0 +1,8 @@
+{"tool":"crm.lookupAccount","args":{"accountId":"acc_42"}}
+{"tool":"billing.issueRefund","args":{"amount":120,"currency":"USD"}}
+{"tool":"billing.issueRefund","args":{"amount":350,"currency":"EUR"}}
+{"tool":"billing.issueRefund","args":{"amount":900,"currency":"USD"}}
+{"tool":"email.send","args":{"to":"ana@example.com","body":"Shipped."}}
+{"tool":"calendar.createEvent","args":{"title":"Onboarding call"},"context":{"roles":["scheduler"]}}
+{"tool":"calendar.createEvent","args":{"title":"Onboarding call"},"context":{"roles":["agent"]}}
+{"tool":"shell.exec","args":{"cmd":"ls"}}

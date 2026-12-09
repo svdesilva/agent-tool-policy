@@ -1,0 +1,50 @@
+cases:
+  - name: account lookups are allowed
+    call: { tool: crm.lookupAccount, args: { accountId: acc_42 } }
+    expect: allow
+    rule: reads
+
+  - name: a small refund waits for a human
+    call: { tool: billing.issueRefund, args: { amount: 120, currency: USD } }
+    expect: approve
+    rule: refund-small
+
+  - name: a large refund is refused outright
+    call: { tool: billing.issueRefund, args: { amount: 900, currency: USD } }
+    expect: deny
+    rule: refund-large
+
+  - name: a refund in an unlisted currency is refused
+    call: { tool: billing.issueRefund, args: { amount: 50, currency: JPY } }
+    expect: deny
+    rule: refund-large
+
+  - name: a negative refund is refused
+    call: { tool: billing.issueRefund, args: { amount: -10, currency: USD } }
+    expect: deny
+
+  - name: emailing a customer is allowed
+    call: { tool: email.send, args: { to: "ana@example.com", body: "Your order shipped." } }
+    expect: allow
+    rule: email-customer
+
+  - name: a hidden bcc is not
+    call: { tool: email.send, args: { to: "ana@example.com", bcc: "someone@else.test" } }
+    expect: deny
+    source: default
+
+  - name: the sixth email in an hour from the same user is rate limited
+    call: { tool: email.send, args: { to: "ana@example.com" }, context: { userId: agent-7 } }
+    repeat: 6
+    expect: deny
+    source: rate_limit
+
+  - name: shell access is denied by name
+    call: { tool: shell.exec, args: { cmd: "rm -rf /" } }
+    expect: deny
+    rule: no-infra
+
+  - name: tools nobody listed are denied
+    call: { tool: calendar.createEvent }
+    expect: deny
+    source: default

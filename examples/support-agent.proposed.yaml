@@ -1,0 +1,52 @@
+# Proposed change: raise the approved-refund ceiling to 500 and let schedulers book calls.
+# A customer-support agent that can read accounts and orders, issue small refunds with
+# a human in the loop, and email customers. Everything else is denied.
+version: 2
+name: support-agent
+description: Read freely, write carefully, never touch infrastructure.
+default: deny
+
+rules:
+  - id: reads
+    tool: ["crm.lookup*", "orders.get*", "kb.search"]
+    effect: allow
+    limit: { calls: 60, per: 1m }
+
+  - id: refund-small
+    tool: billing.issueRefund
+    effect: approve
+    approvers: [support-lead]
+    when:
+      args.amount: { gt: 0, lte: 500 }
+      args.currency: { in: [USD, EUR, GBP] }
+    reason: Refunds up to 500 need a support lead to approve.
+
+  - id: refund-large
+    tool: billing.issueRefund
+    effect: deny
+    reason: Refunds over 500, or in other currencies, go through the finance queue.
+
+  - id: email-customer
+    tool: email.send
+    effect: allow
+    when:
+      args.to: { matches: "^[^@\\s]+@[^@\\s]+$" }
+      args.bcc: { exists: false }
+    limit: { calls: 5, per: 1h, scope: user }
+
+  - id: calendar
+    tool: calendar.createEvent
+    effect: allow
+    when:
+      context.roles: { contains: scheduler }
+
+  - id: no-infra
+    tool: ["shell.*", "db.write*", "iam.*"]
+    effect: deny
+    reason: The support agent never changes infrastructure or data stores directly.
+
+budget:
+  maxCallsPerSession: 100
+
+audit:
+  redact: [args.card, args.customer.email]

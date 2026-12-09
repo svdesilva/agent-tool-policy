@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { main } from "../src/cli.js";
+
+async function run(...argv: string[]) {
+  const lines: string[] = [];
+  const code = await main(argv, (s) => lines.push(s), (s) => lines.push(s));
+  return { code, text: lines.join("\n") };
+}
+
+describe("cli", () => {
+  it("runs the example policy tests", async () => {
+    const r = await run("test", "policies/support-agent.yaml", "policies/support-agent.test.yaml");
+    expect(r.code).toBe(0);
+    expect(r.text).toContain("10 passed, 0 failed");
+    expect((await run("test", "policies/coding-agent.yaml", "policies/coding-agent.test.yaml")).code).toBe(0);
+  });
+
+  it("explains a decision rule by rule", async () => {
+    const r = await run("explain", "policies/support-agent.yaml", "billing.issueRefund", "--args", '{"amount":900,"currency":"USD"}');
+    expect(r.text).toContain("DENY  Refunds over 200");
+    expect(r.text).toContain("✗ args.amount = 900");
+    expect(r.text).toContain("→ rule 3 refund-large");
+  });
+
+  it("diffs a proposed policy against a set of calls", async () => {
+    const r = await run("diff", "policies/support-agent.yaml", "examples/support-agent.proposed.yaml", "examples/calls.jsonl");
+    expect(r.text).toContain("2 of 8 calls change");
+    expect(r.text).toContain("| deny | **approve** |");
+  });
+
+  it("fails clearly on a bad file", async () => {
+    const r = await run("validate", "nope.yaml");
+    expect(r.code).toBe(1);
+    expect(r.text).toMatch(/ENOENT|no such file/);
+  });
+});

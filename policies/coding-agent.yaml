@@ -1,0 +1,48 @@
+# A coding agent working in a repository checkout. It can read anything in the
+# workspace, write inside it, run a short list of commands, and must ask before
+# anything that leaves the machine.
+version: 2
+name: coding-agent
+default: deny
+
+rules:
+  - id: no-secrets
+    tool: ["fs.read", "fs.write"]
+    effect: deny
+    when:
+      args.path: { matches: "(\\.env|id_rsa|\\.pem|credentials)" }
+    reason: Secrets and keys are off limits, even inside the workspace.
+
+  - id: read-workspace
+    tool: ["fs.read", "fs.list", "fs.search"]
+    effect: allow
+    when:
+      args.path: { matches: "^(\\./|workspace/)" }
+
+  - id: write-workspace
+    tool: fs.write
+    effect: allow
+    when:
+      args.path: { matches: "^(\\./|workspace/)" }
+
+  - id: safe-commands
+    tool: shell.run
+    effect: allow
+    when:
+      args.command: { in: ["npm test", "npm run build", "npm run lint", "git status", "git diff"] }
+
+  - id: no-force
+    tool: git.push
+    effect: deny
+    when:
+      args.force: true
+    reason: Force-pushing rewrites history other people depend on.
+
+  - id: leaves-the-machine
+    tool: ["git.push", "gh.pr.create", "http.post"]
+    effect: approve
+    approvers: [repo-owner]
+    reason: Anything that leaves the machine waits for the repository owner.
+
+budget:
+  maxCallsPerSession: 400

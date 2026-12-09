@@ -1,56 +1,130 @@
-# Agent tool policy
+# agent-tool-policy
 
-A **declarative policy format** (YAML) plus a tiny validator for teams shipping agent features where “which tools exist” is easy, but **which tools are allowed under which conditions** is the actual product problem.
+**Decide which tools an AI agent may call, and prove it in code review.**
 
-This repo is opinionated in one way: **policy should be reviewable in Git**, not buried in prompt text.
+Giving an agent tools is easy. Deciding *which calls, with which arguments, how often, and when a human must say yes* is the product problem, and it usually ends up as a sentence in a system prompt. A prompt is a request, not a guarantee. This library moves that decision into a small policy file that is enforced at runtime, unit-tested like code and diffed in pull requests.
 
----
+```yaml
+version: 2
+name: support-agent
+default: deny                      # tools nobody listed are refused
 
-## Problem
+rules:
+  - id: reads
+    tool: ["crm.lookup*", "orders.get*", "kb.search"]
+    effect: allow
+    limit: { calls: 60, per: 1m }
 
-Agents gain power through tools (APIs, databases, internal consoles). Without explicit governance, the failure modes include:
+  - id: refund-small
+    tool: billing.issueRefund
+    effect: approve                # a human must say yes
+    approvers: [support-lead]
+    when:
+      args.amount: { gt: 0, lte: 200 }
+      args.currency: { in: [USD, EUR, GBP] }
 
-- surprise destructive actions,
-- inconsistent approvals,
-- unbounded retry loops,
-- “prompt said no” with no enforceable guarantee.
+  - id: refund-large
+    tool: billing.issueRefund
+    effect: deny
+    reason: Refunds over 200, or in other currencies, go through the finance queue.
 
----
+budget:
+  maxCallsPerSession: 100
+audit:
+  redact: [args.card, args.customer.email]
+```
 
-## Contents
+The first rule whose tool pattern and `when` conditions match decides the call, like a firewall. Full example: [`policies/support-agent.yaml`](policies/support-agent.yaml).
 
-- `policies/default.example.yaml` — example policy with rate limits, approvals, and deny regexes.
-- `src/validate.ts` — validates policy shape with Zod (fail fast in CI).
+## What you get
 
----
+- **Runtime enforcement** with `guard()`: wrap your tool functions once; denied calls never run, approve calls wait for your `onApprove` hook, and refusals come back as text the model can read and recover from.
+- **Argument conditions** on `args.*` and `context.*`: `eq`, `ne`, `in`, `notIn`, `lt`, `lte`, `gt`, `gte`, `matches`, `contains`, `exists`.
+- **Rate limits** per session, per user or global, with a sliding window and a `retryAfterMs` the agent can act on. **Session budgets** cap total calls whatever the rules say.
+- **Audit records** for every call, with sensitive argument paths redacted.
+- **Policy tests**: YAML cases that pin the decision, the rule and the reason. Run them in CI.
+- **Policy diffs**: run two versions of a policy over a set of real or sample calls and get a Markdown table of every decision that changes. Paste it in the PR.
+- **Strict validation**: unknown keys, bad regexes and paths that cannot match are errors, so a typo never silently widens access.
 
-## Tradeoffs
+## Use it
 
-| Decision | Upside | Cost |
-|----------|--------|------|
-| YAML vs. code | readable in PR review | needs schema discipline |
-| Central policy vs. per-agent | consistent enforcement | less flexibility for edge agents |
-| Regex deny lists | fast to iterate | can be foot-gunny if sloppy |
+```ts
+import { Engine, guard, jsonlAudit, loadPolicy, ToolDeniedError } from "@svdesilva/agent-tool-policy";
 
----
+const engine = new Engine(await loadPolicy("policies/support-agent.yaml"));
+const tools = guard(engine, { "crm.lookupAccount": lookupAccount, "billing.issueRefund": issueRefund }, {
+  context: () => ({ sessionId, userId }),
+  onApprove: (call, decision) => askInSlack(call, decision.approvers),   // resolve true to run it
+  audit: jsonlAudit("audit.jsonl"),
+});
 
-## Quickstart
+// inside your agent loop, for each tool request from the model
+try {
+  result = JSON.stringify(await tools[name](input));
+} catch (err) {
+  if (err instanceof ToolDeniedError) result = err.toToolResult();      // "Tool call refused by policy: ..."
+  else throw err;
+}
+```
+
+It does not care which model or framework produced the call: Anthropic `tool_use`, OpenAI function calls and MCP tool requests all reduce to a name and an input. See [`examples/agent-loop.ts`](examples/agent-loop.ts).
+
+## Review a policy change
+
+```console
+$ tool-policy test policies/support-agent.yaml policies/support-agent.test.yaml
+pass  account lookups are allowed
+pass  a small refund waits for a human
+pass  a large refund is refused outright
+...
+pass  the sixth email in an hour from the same user is rate limited
+10 passed, 0 failed
+
+$ tool-policy explain policies/support-agent.yaml billing.issueRefund --args '{"amount":900,"currency":"USD"}'
+DENY  Refunds over 200, or in other currencies, go through the finance queue.
+    rule 2 refund-small  ✗ args.amount = 900  ✓ args.currency = "USD"
+  → rule 3 refund-large
+
+$ tool-policy diff policies/support-agent.yaml examples/support-agent.proposed.yaml examples/calls.jsonl
+2 of 8 calls change:
+```
+
+| Tool | Arguments | Context | Before | After |
+|---|---|---|---|---|
+| `billing.issueRefund` | `{"amount":350,"currency":"EUR"}` |  | deny | **approve** |
+| `calendar.createEvent` | `{"title":"Onboarding call"}` | `{"roles":["scheduler"]}` | deny | **allow** |
+
+This repository's CI runs the diff on every pull request that touches `policies/` and writes the table to the job summary, so reviewers see behaviour changes rather than YAML changes.
+
+## Design choices
+
+| Choice | Why | Cost |
+|---|---|---|
+| First match wins, default deny | Predictable, reviewable, same mental model as firewalls and IAM | Rule order matters; tests catch mistakes |
+| YAML in the repo, not a service | Changes go through review and history; no new infrastructure | No live editing; ship a deploy to change policy |
+| Conditions on arguments, not just tool names | "Refunds" is too coarse; "refunds over 200" is the real rule | Policies need to know argument shapes |
+| `approve` as a first-class effect | Human-in-the-loop is a decision outcome, not an afterthought | You provide the approval channel |
+| In-memory counters | Zero infrastructure for single-process agents | Multi-process deployments need a shared store (on the roadmap) |
+
+## Not in scope
+
+Prompt-injection detection, output filtering, and content moderation. This library governs **actions**; pair it with an evaluation suite such as [celesta](https://github.com/svdesilva/celesta) for output quality.
+
+## Development
 
 ```bash
 npm install
-npx tsx src/validate.ts policies/default.example.yaml
+npm test             # vitest
+npm run typecheck
+npm run policy:test  # the example policy suites
 ```
-
----
 
 ## Roadmap
 
-1. Policy diff summaries for PR templates (“what tools changed?”).
-2. Optional JSON export for runtime enforcers.
-3. Example GitHub Action: `policy validate` on changed YAML.
-
----
+1. Pluggable counter store (Redis) for limits shared across processes.
+2. MCP proxy: enforce a policy in front of any MCP server without code changes.
+3. `tool-policy coverage`: which rules no test case exercises.
 
 ## License
 
-MIT.
+MIT
