@@ -37,7 +37,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.check.json",
     "test": "vitest run",
-    "policy:test": "tsx src/bin.ts test policies/support-agent.yaml policies/support-agent.test.yaml && tsx src/bin.ts test policies/coding-agent.yaml policies/coding-agent.test.yaml"
+    "policy:test": "tsx src/bin.ts test policies/support-agent.yaml policies/support-agent.test.yaml && tsx src/bin.ts test policies/coding-agent.yaml policies/coding-agent.test.yaml && tsx src/bin.ts coverage --strict policies/support-agent.yaml policies/support-agent.test.yaml && tsx src/bin.ts coverage --strict policies/coding-agent.yaml policies/coding-agent.test.yaml"
   },
   "dependencies": {
     "yaml": "^2.6.1",

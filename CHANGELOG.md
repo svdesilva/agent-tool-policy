@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+- `tool-policy coverage <policy> <cases> [--strict]`: which rules a test suite reaches, which it never does, and which tools are decided only by the default. `--strict` exits 1 on an unreached rule. `coverage()` is exported for programmatic use.
+- A coding-agent test case for `write-workspace`, the one example rule no case reached; `npm run policy:test` now checks coverage of both example policies.
+
 ## [0.2.0] - 2026-12-09
 
 A rewrite from a schema validator into a runtime policy engine.

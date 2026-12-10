@@ -25,3 +25,7 @@ cases:
     call: { tool: git.push, args: { branch: main, force: true } }
     expect: deny
     rule: no-force
+  - name: writing inside the workspace is allowed
+    call: { tool: fs.write, args: { path: ./src/fix.ts } }
+    expect: allow
+    rule: write-workspace
