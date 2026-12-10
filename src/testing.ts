@@ -96,3 +96,42 @@ export async function loadCalls(path: string): Promise<ToolCall[]> {
       return parsed.data as ToolCall;
     });
 }
+
+export interface RuleCoverage {
+  index: number;
+  id?: string | undefined;
+  /** Names of the cases whose call this rule decides (first match). */
+  cases: string[];
+}
+
+export interface Coverage {
+  rules: RuleCoverage[];
+  /** Rules that decide none of the cases. */
+  unreached: RuleCoverage[];
+  /** Tools whose every case falls through to the policy default, with those cases. */
+  defaultOnly: { tool: string; cases: string[] }[];
+}
+
+/**
+ * Which rules a test suite exercises. A rule is reached when it is the first match
+ * for some case's call; rate limits and budgets do not change that, so coverage is
+ * about rule order and conditions, not counters.
+ */
+export function coverage(policy: Policy, cases: TestCase[]): Coverage {
+  const engine = new Engine(policy);
+  const rules: RuleCoverage[] = policy.rules.map((r, index) => ({ index, id: r.id, cases: [] }));
+  const byTool = new Map<string, { matched: boolean; cases: string[] }>();
+  for (const c of cases) {
+    const hit = engine.trace(c.call as ToolCall).find((t) => t.matched);
+    if (hit) rules[hit.index]!.cases.push(c.name);
+    const entry = byTool.get(c.call.tool) ?? { matched: false, cases: [] };
+    entry.matched ||= hit !== undefined;
+    entry.cases.push(c.name);
+    byTool.set(c.call.tool, entry);
+  }
+  return {
+    rules,
+    unreached: rules.filter((r) => r.cases.length === 0),
+    defaultOnly: [...byTool].filter(([, e]) => !e.matched).map(([tool, e]) => ({ tool, cases: e.cases })),
+  };
+}

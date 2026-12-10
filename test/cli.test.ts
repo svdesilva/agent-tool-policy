@@ -28,6 +28,19 @@ describe("cli", () => {
     expect(r.text).toContain("| deny | **approve** |");
   });
 
+  it("reports rule coverage and fails under --strict when a rule is unreached", async () => {
+    const r = await run("coverage", "policies/support-agent.yaml", "policies/support-agent.test.yaml", "--strict");
+    expect(r.code).toBe(0);
+    expect(r.text).toContain("5 of 5 rules reached by 10 cases");
+    expect(r.text).toContain("calendar.createEvent  (tools nobody listed are denied)");
+
+    const partial = await run("coverage", "policies/coding-agent.yaml", "policies/support-agent.test.yaml", "--strict");
+    expect(partial.code).toBe(1);
+    expect(partial.text).toContain("0 of 6 rules reached");
+    expect(partial.text).toContain("✗ rule 1 no-secrets  no case reaches it");
+    expect((await run("coverage", "policies/coding-agent.yaml", "policies/support-agent.test.yaml")).code).toBe(0);
+  });
+
   it("fails clearly on a bad file", async () => {
     const r = await run("validate", "nope.yaml");
     expect(r.code).toBe(1);
