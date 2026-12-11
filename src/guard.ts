@@ -68,7 +68,7 @@ export function guard<T extends Record<string, AnyTool>>(engine: Engine, tools: 
     out[name] = (async (args: Record<string, unknown> = {}) => {
       const context = typeof opts.context === "function" ? opts.context() : (opts.context ?? {});
       const call: ToolCall = { tool: name, args, context };
-      const decision = engine.decide(call);
+      const decision = await engine.decideAsync(call);
       const record = (extra: Pick<AuditRecord, "executed"> & { approved?: boolean }) =>
         opts.audit?.({
           time: new Date().toISOString(),
