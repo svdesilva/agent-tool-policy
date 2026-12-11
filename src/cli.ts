@@ -3,7 +3,7 @@
 import { parseArgs } from "node:util";
 import { Engine, type ToolCall } from "./engine.js";
 import { loadPolicy, PolicyError } from "./policy.js";
-import { diffPolicies, loadCalls, loadCases, runCases } from "./testing.js";
+import { coverage, diffPolicies, loadCalls, loadCases, runCases } from "./testing.js";
 
 const HELP = `tool-policy: decide which tools an agent may call, and prove it.
 
@@ -11,6 +11,7 @@ Usage
   tool-policy validate <policy.yaml>...
   tool-policy explain <policy.yaml> <tool> [--args '{"amount": 120}'] [--context '{"userId": "u1"}']
   tool-policy test <policy.yaml> <cases.yaml>
+  tool-policy coverage <policy.yaml> <cases.yaml> [--strict]
   tool-policy diff <before.yaml> <after.yaml> <calls.yaml|calls.jsonl>
 `;
 
@@ -18,7 +19,7 @@ export async function main(argv: string[], out = console.log, err = console.erro
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { args: { type: "string" }, context: { type: "string" }, help: { type: "boolean", short: "h" } },
+    options: { args: { type: "string" }, context: { type: "string" }, strict: { type: "boolean" }, help: { type: "boolean", short: "h" } },
   });
   const [command, ...rest] = positionals;
   if (!command || values.help) {
@@ -68,6 +69,24 @@ export async function main(argv: string[], out = console.log, err = console.erro
         const failed = results.filter((r) => !r.passed).length;
         out(`\n${results.length - failed} passed, ${failed} failed`);
         return failed ? 1 : 0;
+      }
+      case "coverage": {
+        const [policyPath, casesPath] = rest;
+        if (!policyPath || !casesPath) throw new Error("Usage: tool-policy coverage <policy.yaml> <cases.yaml> [--strict]");
+        const policy = await loadPolicy(policyPath);
+        const cases = await loadCases(casesPath);
+        const cov = coverage(policy, cases);
+        const reached = cov.rules.length - cov.unreached.length;
+        out(`${reached} of ${cov.rules.length} rules reached by ${cases.length} cases`);
+        for (const r of cov.rules) {
+          const name = r.id ? `${r.index + 1} ${r.id}` : `${r.index + 1}`;
+          out(`  ${r.cases.length ? "✓" : "✗"} rule ${name}${r.cases.length ? `  (${r.cases.length} ${r.cases.length === 1 ? "case" : "cases"})` : "  no case reaches it"}`);
+        }
+        if (cov.defaultOnly.length) {
+          out(`\nTools decided only by the default (${policy.default}):`);
+          for (const t of cov.defaultOnly) out(`  ${t.tool}  (${t.cases.join("; ")})`);
+        }
+        return values.strict && cov.unreached.length ? 1 : 0;
       }
       case "diff": {
         const [beforePath, afterPath, callsPath] = rest;

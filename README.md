@@ -80,6 +80,17 @@ pass  a large refund is refused outright
 pass  the sixth email in an hour from the same user is rate limited
 10 passed, 0 failed
 
+$ tool-policy coverage policies/support-agent.yaml policies/support-agent.test.yaml
+5 of 5 rules reached by 10 cases
+  ✓ rule 1 reads  (1 case)
+  ✓ rule 2 refund-small  (1 case)
+  ✓ rule 3 refund-large  (3 cases)
+  ✓ rule 4 email-customer  (2 cases)
+  ✓ rule 5 no-infra  (1 case)
+
+Tools decided only by the default (deny):
+  calendar.createEvent  (tools nobody listed are denied)
+
 $ tool-policy explain policies/support-agent.yaml billing.issueRefund --args '{"amount":900,"currency":"USD"}'
 DENY  Refunds over 200, or in other currencies, go through the finance queue.
     rule 2 refund-small  ✗ args.amount = 900  ✓ args.currency = "USD"
@@ -93,6 +104,8 @@ $ tool-policy diff policies/support-agent.yaml examples/support-agent.proposed.y
 |---|---|---|---|---|
 | `billing.issueRefund` | `{"amount":350,"currency":"EUR"}` |  | deny | **approve** |
 | `calendar.createEvent` | `{"title":"Onboarding call"}` | `{"roles":["scheduler"]}` | deny | **allow** |
+
+`coverage` credits each case to the first rule that matches its call (rate limits and budgets do not change that), lists rules no case reaches, and lists tools whose every case falls through to the policy default. With `--strict` it exits 1 when any rule is unreached, so a new rule cannot land without a test.
 
 This repository's CI runs the diff on every pull request that touches `policies/` and writes the table to the job summary, so reviewers see behaviour changes rather than YAML changes.
 
