@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in agent-tool-policy gives a wrong result or fails.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting. Please use synthetic or public data only; do not paste private user data or secrets.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you expected, and what you got instead.
+      placeholder: "I ran `tool-policy explain policy.yaml billing.issueRefund` and expected ... but got ..."
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Smallest input that shows it
+      description: Paste the command, input or config, cut down as far as you can.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: "0.2.0"
+  - type: input
+    id: env
+    attributes:
+      label: Node version and operating system
+      placeholder: "Node 22.12, macOS 15"
