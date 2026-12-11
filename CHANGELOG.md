@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+- `CounterStore` interface for rate-limit windows and session budgets, with `MemoryStore` as the default (`new Engine(policy, { store })`).
+- `RedisStore` in the optional `@svdesilva/agent-tool-policy/redis` subpath export, so limits and budgets hold across processes. It takes a raw command function, so it works with node-redis or ioredis and adds no dependency.
+- `Engine.decideAsync` and `Engine.evaluateAsync` for asynchronous stores.
+
+### Changed
+- `guard()` now decides through `decideAsync`, so it works with any store.
+- `Engine.reset()` returns the store's `clear()` result, a promise for asynchronous stores.
+
 ## [0.2.0] - 2026-12-09
 
 A rewrite from a schema validator into a runtime policy engine.

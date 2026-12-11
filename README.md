@@ -40,7 +40,7 @@ The first rule whose tool pattern and `when` conditions match decides the call, 
 
 - **Runtime enforcement** with `guard()`: wrap your tool functions once; denied calls never run, approve calls wait for your `onApprove` hook, and refusals come back as text the model can read and recover from.
 - **Argument conditions** on `args.*` and `context.*`: `eq`, `ne`, `in`, `notIn`, `lt`, `lte`, `gt`, `gte`, `matches`, `contains`, `exists`.
-- **Rate limits** per session, per user or global, with a sliding window and a `retryAfterMs` the agent can act on. **Session budgets** cap total calls whatever the rules say.
+- **Rate limits** per session, per user or global, with a sliding window and a `retryAfterMs` the agent can act on. **Session budgets** cap total calls whatever the rules say. Counters live in memory or in a shared store such as Redis.
 - **Audit records** for every call, with sensitive argument paths redacted.
 - **Policy tests**: YAML cases that pin the decision, the rule and the reason. Run them in CI.
 - **Policy diffs**: run two versions of a policy over a set of real or sample calls and get a Markdown table of every decision that changes. Paste it in the PR.
@@ -68,6 +68,24 @@ try {
 ```
 
 It does not care which model or framework produced the call: Anthropic `tool_use`, OpenAI function calls and MCP tool requests all reduce to a name and an input. See [`examples/agent-loop.ts`](examples/agent-loop.ts).
+
+### Share limits across processes
+
+Rate limits and budgets live in a `CounterStore`. The default keeps them in memory, which is right for a single process. When several workers serve the same agents, give every engine the same shared store. The Redis store ships as an optional subpath and needs no Redis client dependency: pass a function that sends one command.
+
+```ts
+import { RedisStore } from "@svdesilva/agent-tool-policy/redis";
+
+const store = new RedisStore({
+  command: (args) => client.sendCommand(args),               // node-redis; with ioredis: ([c, ...a]) => redis.call(c!, ...a)
+  prefix: "tool-policy:",                                     // default
+  budgetTtlMs: 24 * 3_600_000,                                // optional: let idle session budgets expire
+});
+const engine = new Engine(policy, { store });
+await engine.decideAsync(call);                               // guard() already does this
+```
+
+A shared store is asynchronous, so use `decideAsync` and `evaluateAsync` with it; `decide` and `evaluate` throw a clear error if the store returns a promise. Reading a window and recording a call are separate round trips, so under heavy concurrency a limit can be exceeded by the number of calls in flight. To use another backend, implement the five methods of `CounterStore` (`recent`, `push`, `get`, `incr`, `clear`).
 
 ## Review a policy change
 
@@ -104,7 +122,7 @@ This repository's CI runs the diff on every pull request that touches `policies/
 | YAML in the repo, not a service | Changes go through review and history; no new infrastructure | No live editing; ship a deploy to change policy |
 | Conditions on arguments, not just tool names | "Refunds" is too coarse; "refunds over 200" is the real rule | Policies need to know argument shapes |
 | `approve` as a first-class effect | Human-in-the-loop is a decision outcome, not an afterthought | You provide the approval channel |
-| In-memory counters | Zero infrastructure for single-process agents | Multi-process deployments need a shared store (on the roadmap) |
+| In-memory counters by default, pluggable `CounterStore` | Zero infrastructure for single-process agents; Redis when you scale out | Shared stores are async and check-then-record, so limits are approximate under heavy concurrency |
 
 ## Not in scope
 
@@ -121,9 +139,8 @@ npm run policy:test  # the example policy suites
 
 ## Roadmap
 
-1. Pluggable counter store (Redis) for limits shared across processes.
-2. MCP proxy: enforce a policy in front of any MCP server without code changes.
-3. `tool-policy coverage`: which rules no test case exercises.
+1. MCP proxy: enforce a policy in front of any MCP server without code changes.
+2. `tool-policy coverage`: which rules no test case exercises.
 
 ## License
 
