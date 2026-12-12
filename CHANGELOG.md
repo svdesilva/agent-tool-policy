@@ -8,6 +8,7 @@
 - `CounterStore` interface for rate-limit windows and session budgets, with `MemoryStore` as the default (`new Engine(policy, { store })`).
 - `RedisStore` in the optional `@svdesilva/agent-tool-policy/redis` subpath export, so limits and budgets hold across processes. It takes a raw command function, so it works with node-redis or ioredis and adds no dependency.
 - `Engine.decideAsync` and `Engine.evaluateAsync` for asynchronous stores.
+- `extends:` layers a policy on one or more base files (resolved relative to it, recursively). Base rules come first, so a baseline `deny` cannot be loosened; the smallest session budget applies and audit redactions are combined. Cycles, a file extended twice and duplicate rule ids across files are errors. `tool-policy explain` marks the file each rule came from and prints the merged rule order; `validate` lists the merged files. `ruleOrigins()` and `Policy.ruleSources` expose the same for programmatic use. Example in `examples/extends/`.
 
 ### Changed
 - `guard()` now decides through `decideAsync`, so it works with any store.
