@@ -46,4 +46,11 @@ describe("cli", () => {
     expect(r.code).toBe(1);
     expect(r.text).toMatch(/ENOENT|no such file/);
   });
+
+  it("needs a policy and a server command for mcp-proxy", async () => {
+    const r = await run("mcp-proxy", "--policy", "policies/support-agent.yaml");
+    expect(r.code).toBe(1);
+    expect(r.text).toContain("Usage: tool-policy mcp-proxy --policy <policy.yaml> -- <server command>");
+    expect((await run("mcp-proxy", "--", "node", "server.js")).code).toBe(1);
+  });
 });

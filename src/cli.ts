@@ -2,6 +2,8 @@
 
 import { parseArgs } from "node:util";
 import { Engine, type ToolCall } from "./engine.js";
+import { jsonlAudit } from "./guard.js";
+import { runMcpProxy } from "./mcp.js";
 import { loadPolicy, PolicyError } from "./policy.js";
 import { coverage, diffPolicies, loadCalls, loadCases, runCases } from "./testing.js";
 
@@ -13,13 +15,24 @@ Usage
   tool-policy test <policy.yaml> <cases.yaml>
   tool-policy coverage <policy.yaml> <cases.yaml> [--strict]
   tool-policy diff <before.yaml> <after.yaml> <calls.yaml|calls.jsonl>
+  tool-policy mcp-proxy --policy <policy.yaml> [--context JSON] [--audit audit.jsonl] -- <server command>...
 `;
 
 export async function main(argv: string[], out = console.log, err = console.error): Promise<number> {
+  // Everything after "--" belongs to the MCP server command, flags included.
+  const dash = argv.indexOf("--");
+  const server = dash === -1 ? [] : argv.slice(dash + 1);
   const { values, positionals } = parseArgs({
-    args: argv,
+    args: dash === -1 ? argv : argv.slice(0, dash),
     allowPositionals: true,
-    options: { args: { type: "string" }, context: { type: "string" }, strict: { type: "boolean" }, help: { type: "boolean", short: "h" } },
+    options: {
+      args: { type: "string" },
+      context: { type: "string" },
+      strict: { type: "boolean" },
+      policy: { type: "string" },
+      audit: { type: "string" },
+      help: { type: "boolean", short: "h" },
+    },
   });
   const [command, ...rest] = positionals;
   if (!command || values.help) {
@@ -105,6 +118,16 @@ export async function main(argv: string[], out = console.log, err = console.erro
           out(`| \`${c.call.tool}\` | \`${JSON.stringify(c.call.args ?? {})}\` | ${ctx} | ${c.before.effect} | **${c.after.effect}** |`);
         }
         return 0;
+      }
+      case "mcp-proxy": {
+        const [command, ...args] = server;
+        if (!values.policy || !command) throw new Error("Usage: tool-policy mcp-proxy --policy <policy.yaml> -- <server command>...");
+        // stdout carries the MCP protocol, so nothing else may be printed there.
+        const engine = new Engine(await loadPolicy(values.policy));
+        return await runMcpProxy(engine, command, args, {
+          ...(values.context ? { context: JSON.parse(values.context) as Record<string, unknown> } : {}),
+          ...(values.audit ? { audit: jsonlAudit(values.audit) } : {}),
+        });
       }
       default:
         err(`Unknown command ${command}.\n${HELP}`);
