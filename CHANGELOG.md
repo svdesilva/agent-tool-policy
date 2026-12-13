@@ -8,6 +8,7 @@
 - `CounterStore` interface for rate-limit windows and session budgets, with `MemoryStore` as the default (`new Engine(policy, { store })`).
 - `RedisStore` in the optional `@svdesilva/agent-tool-policy/redis` subpath export, so limits and budgets hold across processes. It takes a raw command function, so it works with node-redis or ioredis and adds no dependency.
 - `Engine.decideAsync` and `Engine.evaluateAsync` for asynchronous stores.
+- `tool-policy mcp-proxy --policy p.yaml -- <server command>`: enforces a policy in front of any stdio MCP server. Refused `tools/call` requests never reach the server and come back as `isError` tool results with the policy's reason; `--context` and `--audit` set call context and write JSONL audit records. `runMcpProxy()` and `McpPolicyFilter` are exported, with an `onApprove` hook for `approve` rules.
 
 ### Changed
 - `guard()` now decides through `decideAsync`, so it works with any store.
