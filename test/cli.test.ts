@@ -41,6 +41,21 @@ describe("cli", () => {
     expect((await run("coverage", "policies/coding-agent.yaml", "policies/support-agent.test.yaml")).code).toBe(0);
   });
 
+  it("shows which file each rule came from when a policy extends another", async () => {
+    const v = await run("validate", "examples/extends/data-team.yaml");
+    expect(v.text).toContain("4 rules, default deny, merged from examples/extends/org-baseline.yaml, examples/extends/data-team.yaml");
+
+    const r = await run("explain", "examples/extends/data-team.yaml", "fs.read", "--args", '{"path":"./notes.md"}');
+    expect(r.text).toContain("ALLOW");
+    expect(r.text).toContain('rule 1 no-secrets  ✗ args.path = "./notes.md"  [examples/extends/org-baseline.yaml]');
+    expect(r.text).toContain("→ rule 3 warehouse-reads  [examples/extends/data-team.yaml]");
+    expect(r.text).toContain("rules 1-2  examples/extends/org-baseline.yaml");
+    expect(r.text).toContain("rules 3-4  examples/extends/data-team.yaml");
+
+    const plain = await run("explain", "policies/support-agent.yaml", "kb.search");
+    expect(plain.text).not.toContain("Rule order");
+  });
+
   it("fails clearly on a bad file", async () => {
     const r = await run("validate", "nope.yaml");
     expect(r.code).toBe(1);

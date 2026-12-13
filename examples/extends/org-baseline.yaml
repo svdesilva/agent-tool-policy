@@ -1,0 +1,23 @@
+# Organisation baseline: what no agent may do, whatever team owns it.
+# Team policies extend this file, and its rules come first, so they always win.
+version: 2
+name: org-baseline
+default: deny
+
+rules:
+  - id: no-secrets
+    tool: ["fs.read", "secrets.*"]
+    effect: deny
+    when:
+      args.path: { matches: "(\\.env|id_rsa|\\.pem|credentials)" }
+    reason: Secrets and keys are off limits to every agent.
+
+  - id: no-deletes
+    tool: ["*.delete*", "*.drop*"]
+    effect: deny
+    reason: Agents never delete data; open a ticket instead.
+
+budget:
+  maxCallsPerSession: 500
+audit:
+  redact: [args.token]
