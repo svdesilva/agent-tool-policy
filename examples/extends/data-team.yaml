@@ -1,0 +1,20 @@
+# The data team's analytics agent, layered on the organisation baseline.
+version: 2
+name: data-team-agent
+extends: ./org-baseline.yaml
+
+rules:
+  - id: warehouse-reads
+    tool: ["warehouse.query", "fs.read"]
+    effect: allow
+    limit: { calls: 30, per: 1m }
+
+  - id: warehouse-writes
+    tool: warehouse.insert
+    effect: approve
+    approvers: [data-lead]
+
+budget:
+  maxCallsPerSession: 200
+audit:
+  redact: [args.customer.email]

@@ -2,7 +2,7 @@
 
 import { parseArgs } from "node:util";
 import { Engine, type ToolCall } from "./engine.js";
-import { loadPolicy, PolicyError } from "./policy.js";
+import { loadPolicy, PolicyError, ruleOrigins } from "./policy.js";
 import { coverage, diffPolicies, loadCalls, loadCases, runCases } from "./testing.js";
 
 const HELP = `tool-policy: decide which tools an agent may call, and prove it.
@@ -32,27 +32,37 @@ export async function main(argv: string[], out = console.log, err = console.erro
         if (rest.length === 0) throw new Error("Give at least one policy file.");
         for (const path of rest) {
           const p = await loadPolicy(path);
-          out(`ok  ${path}: "${p.name}", ${p.rules.length} rules, default ${p.default}`);
+          const origins = ruleOrigins(p);
+          const merged = origins.length > 1 ? `, merged from ${[...new Set(origins.map((o) => o.file))].join(", ")}` : "";
+          out(`ok  ${path}: "${p.name}", ${p.rules.length} rules, default ${p.default}${merged}`);
         }
         return 0;
       }
       case "explain": {
         const [path, tool] = rest;
         if (!path || !tool) throw new Error("Usage: tool-policy explain <policy.yaml> <tool> [--args JSON]");
-        const engine = new Engine(await loadPolicy(path));
+        const policy = await loadPolicy(path);
+        const engine = new Engine(policy);
         const call: ToolCall = {
           tool,
           args: values.args ? (JSON.parse(values.args) as Record<string, unknown>) : {},
           context: values.context ? (JSON.parse(values.context) as Record<string, unknown>) : {},
         };
         const d = engine.evaluate(call);
+        const origins = ruleOrigins(policy);
+        const layered = origins.length > 1;
         out(`${d.effect.toUpperCase()}  ${d.reason}`);
         for (const t of engine.trace(call)) {
           if (!t.toolMatched) continue;
           const name = t.id ? `${t.index + 1} ${t.id}` : `${t.index + 1}`;
           const conds = t.conditions.map((c) => `${c.held ? "✓" : "✗"} ${c.path} = ${JSON.stringify(c.value)}`).join("  ");
-          out(`  ${t.matched ? "→" : " "} rule ${name}${conds ? `  ${conds}` : ""}`);
+          const from = layered ? `  [${policy.ruleSources![t.index]}]` : "";
+          out(`  ${t.matched ? "→" : " "} rule ${name}${conds ? `  ${conds}` : ""}${from}`);
           if (t.matched) break;
+        }
+        if (layered) {
+          out("\nRule order after extends:");
+          for (const o of origins) out(`  ${o.from === o.to ? `rule ${o.from + 1}` : `rules ${o.from + 1}-${o.to + 1}`}  ${o.file}`);
         }
         return 0;
       }

@@ -87,6 +87,36 @@ await engine.decideAsync(call);                               // guard() already
 
 A shared store is asynchronous, so use `decideAsync` and `evaluateAsync` with it; `decide` and `evaluate` throw a clear error if the store returns a promise. Reading a window and recording a call are separate round trips, so under heavy concurrency a limit can be exceeded by the number of calls in flight. To use another backend, implement the five methods of `CounterStore` (`recent`, `push`, `get`, `incr`, `clear`).
 
+### Layer a team policy on an org baseline
+
+A policy can `extends:` one or more other files, resolved relative to it. The bases' rules come first, in the order listed, then the file's own rules. Since the first match wins, a baseline `deny` cannot be loosened by a team policy that extends it.
+
+```yaml
+# examples/extends/data-team.yaml
+version: 2
+name: data-team-agent
+extends: ./org-baseline.yaml      # or a list: [../org.yaml, ../security.yaml]
+
+rules:
+  - id: warehouse-reads
+    tool: ["warehouse.query", "fs.read"]
+    effect: allow
+```
+
+`name`, `description` and `default` come from the extending file (`default` is `deny` unless it says otherwise). The session budget is the smallest one set anywhere in the chain, and audit redaction paths are combined. Bases can extend other files; cycles, a file extended twice in one chain, and a rule id defined in two files are errors. `extends` names files, so use `loadPolicy(path)` rather than `parsePolicy`.
+
+`explain` shows which file each rule came from and the merged order:
+
+```console
+$ tool-policy explain examples/extends/data-team.yaml fs.read --args '{"path":"./.env"}'
+DENY  Secrets and keys are off limits to every agent.
+  → rule 1 no-secrets  ✓ args.path = "./.env"  [examples/extends/org-baseline.yaml]
+
+Rule order after extends:
+  rules 1-2  examples/extends/org-baseline.yaml
+  rules 3-4  examples/extends/data-team.yaml
+```
+
 ## Review a policy change
 
 ```console
