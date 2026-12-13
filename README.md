@@ -117,6 +117,24 @@ Rule order after extends:
   rules 3-4  examples/extends/data-team.yaml
 ```
 
+### Put a policy in front of an MCP server
+
+`tool-policy mcp-proxy` enforces a policy in front of any stdio MCP server without changing the server or the client. Point the client at the proxy and put the server's own command after `--`:
+
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@svdesilva/agent-tool-policy", "mcp-proxy", "--policy", "policies/coding-agent.yaml",
+               "--audit", "audit.jsonl", "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "."]
+    }
+  }
+}
+```
+
+Every message passes through unchanged except `tools/call`. An allowed call goes on to the server; a refused one never reaches it, and the client gets a tool result with `isError: true` and the policy's reason (`Tool call refused by policy: ...`), so the model can change course. The CLI has no approval channel, so `approve` rules refuse the call; use `runMcpProxy(engine, command, args, { onApprove })` from code to ask a human. Each proxy run is one session for budgets and session-scoped limits; pass `--context '{"userId":"u1"}'` for user-scoped limits. `--audit` appends one JSON line per tool call, with `executed` meaning the call was forwarded. JSON-RPC batches that contain a `tools/call` are refused rather than checked one by one.
+
 ## Review a policy change
 
 ```console
@@ -182,8 +200,8 @@ npm run policy:test  # the example policy suites
 
 ## Roadmap
 
-1. MCP proxy: enforce a policy in front of any MCP server without code changes.
-2. `tool-policy coverage`: which rules no test case exercises.
+1. Slack approval helper for `approve` rules.
+2. A docs site with a rule reference and cookbook.
 
 ## License
 
