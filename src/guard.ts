@@ -4,7 +4,7 @@
  * ```ts
  * const tools = guard(engine, { "crm.lookupAccount": lookup, "billing.issueRefund": refund }, {
  *   context: () => ({ sessionId, userId }),
- *   onApprove: async (call, decision) => askInSlack(call, decision.approvers),
+ *   onApprove: slackApprover({ token, channel, signingSecret }).onApprove, // see ./slack.ts
  *   audit: jsonlAudit("audit.jsonl"),
  * });
  * await tools["billing.issueRefund"]({ amount: 120 }); // runs only if the policy and a human agree
@@ -23,15 +23,31 @@ export interface AuditRecord {
   decision: Decision;
   /** For approve decisions: what the approver said. */
   approved?: boolean;
+  /** For approve decisions: who answered, when the approval hook says (for example a Slack user id). */
+  approver?: string;
+  /** For approve decisions: the hook's note, such as a timeout or who answered by name. */
+  approvalNote?: string;
   /** Whether the tool function actually ran. */
   executed: boolean;
 }
+
+/** What an approval hook can resolve with: a plain yes/no, or who answered and why. */
+export interface ApprovalResult {
+  approved: boolean;
+  /** Who answered; recorded as `approver` in the audit record. */
+  by?: string;
+  /** Recorded as `approvalNote`; shown to the model when the call is refused. */
+  note?: string;
+}
+
+/** Ask a human. Resolve true (or `{ approved: true }`) to run the tool. */
+export type ApprovalHook = (call: ToolCall, decision: Decision) => boolean | ApprovalResult | Promise<boolean | ApprovalResult>;
 
 export interface GuardOptions {
   /** Context for each call: session, user, roles. */
   context?: CallContext | (() => CallContext);
   /** Ask a human. Resolve true to run the tool. Without it, approve decisions are refused. */
-  onApprove?: (call: ToolCall, decision: Decision) => boolean | Promise<boolean>;
+  onApprove?: ApprovalHook;
   /** Receives one record per call, with redacted arguments. */
   audit?: (record: AuditRecord) => void;
 }
@@ -69,7 +85,7 @@ export function guard<T extends Record<string, AnyTool>>(engine: Engine, tools: 
       const context = typeof opts.context === "function" ? opts.context() : (opts.context ?? {});
       const call: ToolCall = { tool: name, args, context };
       const decision = await engine.decideAsync(call);
-      const record = (extra: Pick<AuditRecord, "executed"> & { approved?: boolean }) =>
+      const record = (extra: Pick<AuditRecord, "executed" | "approved" | "approver" | "approvalNote">) =>
         opts.audit?.({
           time: new Date().toISOString(),
           tool: name,
@@ -85,13 +101,13 @@ export function guard<T extends Record<string, AnyTool>>(engine: Engine, tools: 
         throw new ToolDeniedError(call, decision);
       }
       if (decision.effect === "approve") {
-        const approved = opts.onApprove ? await opts.onApprove(call, decision) : false;
-        if (!approved) {
-          record({ executed: false, approved });
-          const reason = opts.onApprove ? `${name} was not approved.` : `${name} needs approval and no approver is configured.`;
-          throw new ToolDeniedError(call, { ...decision, effect: "deny", reason });
+        const answer = await askApprover(opts.onApprove, call, decision);
+        const extra = approvalFields(answer);
+        if (!answer.approved) {
+          record({ executed: false, ...extra });
+          throw new ToolDeniedError(call, { ...decision, effect: "deny", reason: refusalReason(name, answer, !!opts.onApprove) });
         }
-        record({ executed: true, approved });
+        record({ executed: true, ...extra });
         return (fn as (a: unknown) => unknown)(args);
       }
       record({ executed: true });
@@ -99,6 +115,28 @@ export function guard<T extends Record<string, AnyTool>>(engine: Engine, tools: 
     }) as AnyTool;
   }
   return out as Guarded<T>;
+}
+
+/** Call the hook (if any) and normalise its answer. No hook means not approved. */
+export async function askApprover(hook: ApprovalHook | undefined, call: ToolCall, decision: Decision): Promise<ApprovalResult> {
+  if (!hook) return { approved: false };
+  const answer = await hook(call, decision);
+  return typeof answer === "boolean" ? { approved: answer } : answer;
+}
+
+/** Audit fields for an approval answer, leaving out what the hook did not say. */
+export function approvalFields(answer: ApprovalResult): Pick<AuditRecord, "approved" | "approver" | "approvalNote"> {
+  return {
+    approved: answer.approved,
+    ...(answer.by === undefined ? {} : { approver: answer.by }),
+    ...(answer.note === undefined ? {} : { approvalNote: answer.note }),
+  };
+}
+
+/** The refusal shown to the model when an approve decision is not approved. */
+export function refusalReason(tool: string, answer: ApprovalResult, hasHook: boolean): string {
+  if (!hasHook) return `${tool} needs approval and no approver is configured.`;
+  return `${tool} was not approved.` + (answer.note ? ` ${answer.note}.` : "");
 }
 
 /** Append audit records as JSON lines. */

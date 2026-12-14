@@ -17,13 +17,13 @@ import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import type { CallContext, Decision, Engine, ToolCall } from "./engine.js";
-import { type AuditRecord, redact } from "./guard.js";
+import { type ApprovalHook, approvalFields, askApprover, type AuditRecord, redact, refusalReason } from "./guard.js";
 
 export interface McpProxyOptions {
   /** Context for every call. A random `sessionId` is added unless one is given, so budgets cover one proxy run. */
   context?: CallContext;
   /** Ask a human. Resolve true to forward the call. Without it, approve decisions are refused. */
-  onApprove?: (call: ToolCall, decision: Decision) => boolean | Promise<boolean>;
+  onApprove?: ApprovalHook;
   /** Receives one record per `tools/call`; `executed` means the call was forwarded to the server. */
   audit?: (record: AuditRecord) => void;
 }
@@ -72,13 +72,14 @@ export class McpPolicyFilter {
     const call: ToolCall = { tool: name, args, context: this.context };
     const decision = await this.engine.decideAsync(call);
 
-    let approved: boolean | undefined;
+    let approval: ReturnType<typeof approvalFields> | undefined;
     let refusal: string | undefined;
     if (decision.effect === "deny") {
       refusal = decision.reason + (decision.retryAfterMs ? ` Retry after ${Math.ceil(decision.retryAfterMs / 1000)}s.` : "");
     } else if (decision.effect === "approve") {
-      approved = this.opts.onApprove ? await this.opts.onApprove(call, decision) : false;
-      if (!approved) refusal = this.opts.onApprove ? `${name} was not approved.` : `${name} needs approval and no approver is configured.`;
+      const answer = await askApprover(this.opts.onApprove, call, decision);
+      approval = approvalFields(answer);
+      if (!answer.approved) refusal = refusalReason(name, answer, !!this.opts.onApprove);
     }
 
     this.opts.audit?.({
@@ -88,7 +89,7 @@ export class McpPolicyFilter {
       sessionId: this.context.sessionId,
       userId: this.context.userId,
       decision,
-      ...(approved === undefined ? {} : { approved }),
+      ...approval,
       executed: refusal === undefined,
     });
 

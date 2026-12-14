@@ -22,7 +22,8 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": "./dist/index.js",
-    "./redis": "./dist/redis.js"
+    "./redis": "./dist/redis.js",
+    "./slack": "./dist/slack.js"
   },
   "bin": {
     "tool-policy": "dist/bin.js"

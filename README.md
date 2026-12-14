@@ -54,7 +54,7 @@ import { Engine, guard, jsonlAudit, loadPolicy, ToolDeniedError } from "@svdesil
 const engine = new Engine(await loadPolicy("policies/support-agent.yaml"));
 const tools = guard(engine, { "crm.lookupAccount": lookupAccount, "billing.issueRefund": issueRefund }, {
   context: () => ({ sessionId, userId }),
-  onApprove: (call, decision) => askInSlack(call, decision.approvers),   // resolve true to run it
+  onApprove: (call, decision) => askAHuman(call, decision),              // resolve true to run it; Slack helper below
   audit: jsonlAudit("audit.jsonl"),
 });
 
@@ -68,6 +68,31 @@ try {
 ```
 
 It does not care which model or framework produced the call: Anthropic `tool_use`, OpenAI function calls and MCP tool requests all reduce to a name and an input. See [`examples/agent-loop.ts`](examples/agent-loop.ts).
+
+### Ask for approval in Slack
+
+`approve` rules need a human. The Slack helper ships as an optional subpath with no Slack SDK dependency: it posts an interactive message with **Approve** and **Deny** buttons, waits for a click or a timeout, then updates the message with the outcome.
+
+```ts
+import { slackApprover } from "@svdesilva/agent-tool-policy/slack";
+
+const slack = slackApprover({
+  token: process.env.SLACK_BOT_TOKEN!,               // bot token with chat:write
+  signingSecret: process.env.SLACK_SIGNING_SECRET!,  // verifies button clicks
+  channel: "C0123456789",
+  approvers: { "support-lead": ["U0AAAAAAA", "U0BBBBBBB"] }, // rule approver role -> Slack user ids
+  timeoutMs: 5 * 60_000,                             // default; no answer means no
+  redact: engine.policy.audit?.redact,               // hide the same argument paths as the audit log
+});
+const tools = guard(engine, myTools, { onApprove: slack.onApprove, audit: jsonlAudit("audit.jsonl") });
+
+// at your Slack app's interactivity request URL; pass the raw, unparsed body
+const { status, body } = await slack.handleRequest(rawBody, req.headers);
+```
+
+When a rule's approver role is mapped, only those users can answer; anyone else gets an ephemeral "not an approver" reply and the request stays open. Unmapped roles mean anyone in the channel can answer. A timeout, a failed Slack call or `slack.close()` refuses the call, so it fails closed. Using Socket Mode or Bolt instead of an HTTP endpoint? Pass the verified `block_actions` payload to `slack.handleAction(payload)`.
+
+Each audit record for an `approve` decision says who answered: `approved`, `approver` (the Slack user id) and `approvalNote` (for example `Approved in Slack by lee`, or `No answer in Slack within 5 minutes`). Your own hooks get the same fields by resolving `{ approved, by, note }` instead of a boolean.
 
 ### Share limits across processes
 
@@ -182,7 +207,7 @@ This repository's CI runs the diff on every pull request that touches `policies/
 | First match wins, default deny | Predictable, reviewable, same mental model as firewalls and IAM | Rule order matters; tests catch mistakes |
 | YAML in the repo, not a service | Changes go through review and history; no new infrastructure | No live editing; ship a deploy to change policy |
 | Conditions on arguments, not just tool names | "Refunds" is too coarse; "refunds over 200" is the real rule | Policies need to know argument shapes |
-| `approve` as a first-class effect | Human-in-the-loop is a decision outcome, not an afterthought | You provide the approval channel |
+| `approve` as a first-class effect | Human-in-the-loop is a decision outcome, not an afterthought | You provide the approval channel (a Slack helper is included) |
 | In-memory counters by default, pluggable `CounterStore` | Zero infrastructure for single-process agents; Redis when you scale out | Shared stores are async and check-then-record, so limits are approximate under heavy concurrency |
 
 ## Not in scope
@@ -200,8 +225,7 @@ npm run policy:test  # the example policy suites
 
 ## Roadmap
 
-1. Slack approval helper for `approve` rules.
-2. A docs site with a rule reference and cookbook.
+1. A docs site with a rule reference and cookbook.
 
 ## License
 

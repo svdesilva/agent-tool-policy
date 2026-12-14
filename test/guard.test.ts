@@ -35,6 +35,17 @@ describe("guard", () => {
     expect(asked).toEqual([["support-lead"], ["support-lead"]]);
   });
 
+  it("records who answered when the approver returns an ApprovalResult", async () => {
+    const records: AuditRecord[] = [];
+    const tools = guard(
+      await engine(),
+      { "billing.issueRefund": async () => "ok" },
+      { onApprove: () => ({ approved: false, by: "lead-1", note: "Over the weekly cap" }), audit: (r) => records.push(r) },
+    );
+    await expect(tools["billing.issueRefund"]({ amount: 50, currency: "USD" } as never)).rejects.toThrow("billing.issueRefund was not approved. Over the weekly cap.");
+    expect(records[0]).toMatchObject({ approved: false, approver: "lead-1", approvalNote: "Over the weekly cap", executed: false });
+  });
+
   it("refuses approve decisions when no approver is configured", async () => {
     const tools = guard(await engine(), { "billing.issueRefund": async () => 1 });
     await expect(tools["billing.issueRefund"]({ amount: 50, currency: "USD" } as never)).rejects.toThrow(/no approver is configured/);
