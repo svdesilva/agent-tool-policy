@@ -198,6 +198,8 @@ npm run typecheck
 npm run policy:test  # the example policy suites
 ```
 
+Releases are published to npm from `v*` tags; see [docs/releasing.md](docs/releasing.md).
+
 ## Roadmap
 
 1. Slack approval helper for `approve` rules.
