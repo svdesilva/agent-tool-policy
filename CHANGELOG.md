@@ -11,6 +11,9 @@
 - `extends:` layers a policy on one or more base files (resolved relative to it, recursively). Base rules come first, so a baseline `deny` cannot be loosened; the smallest session budget applies and audit redactions are combined. Cycles, a file extended twice and duplicate rule ids across files are errors. `tool-policy explain` marks the file each rule came from and prints the merged rule order; `validate` lists the merged files. `ruleOrigins()` and `Policy.ruleSources` expose the same for programmatic use. Example in `examples/extends/`.
 - `tool-policy mcp-proxy --policy p.yaml -- <server command>`: enforces a policy in front of any stdio MCP server. Refused `tools/call` requests never reach the server and come back as `isError` tool results with the policy's reason; `--context` and `--audit` set call context and write JSONL audit records. `runMcpProxy()` and `McpPolicyFilter` are exported, with an `onApprove` hook for `approve` rules.
 
+- Docs in `docs/`: a rule reference, a cookbook (refund limits, a coding agent, data access) with test cases for each recipe, and migration notes from v1. A test parses every policy in the docs, runs every block of cases against it, requires each recipe's cases to reach every rule, and checks relative links.
+- `parseCases()` validates test cases that are already parsed, for checking cases kept outside a file.
+
 ### Changed
 - `guard()` now decides through `decideAsync`, so it works with any store.
 - `Engine.reset()` returns the store's `clear()` result, a promise for asynchronous stores.
