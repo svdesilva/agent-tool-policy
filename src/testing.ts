@@ -42,9 +42,14 @@ export interface CaseResult {
 }
 
 export async function loadCases(path: string): Promise<TestCase[]> {
-  const parsed = casesSchema.safeParse(YAML.parse(await readFile(path, "utf8")));
+  return parseCases(YAML.parse(await readFile(path, "utf8")), path);
+}
+
+/** Validate a parsed `{ cases: [...] }` object, such as a test file's YAML. */
+export function parseCases(value: unknown, source = "cases"): TestCase[] {
+  const parsed = casesSchema.safeParse(value);
   if (!parsed.success) {
-    throw new Error(`${path}: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+    throw new Error(`${source}: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
   }
   return parsed.data.cases;
 }
