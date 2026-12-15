@@ -46,6 +46,12 @@ The first rule whose tool pattern and `when` conditions match decides the call, 
 - **Policy diffs**: run two versions of a policy over a set of real or sample calls and get a Markdown table of every decision that changes. Paste it in the PR.
 - **Strict validation**: unknown keys, bad regexes and paths that cannot match are errors, so a typo never silently widens access.
 
+## Docs
+
+- [Rule reference](docs/rules.md): every key, operator, limit and decision source.
+- [Cookbook](docs/cookbook.md): refund limits, a coding agent and data access, each with test cases.
+- [Migrating from v1](docs/migrating-from-v1.md): rewriting a `version: 1` policy.
+
 ## Use it
 
 ```ts
@@ -201,7 +207,7 @@ npm run policy:test  # the example policy suites
 ## Roadmap
 
 1. Slack approval helper for `approve` rules.
-2. A docs site with a rule reference and cookbook.
+2. Publishing to npm from tagged releases.
 
 ## License
 
